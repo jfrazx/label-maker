@@ -54,7 +54,7 @@
     "@typescript-eslint/parser": "^8.0.0",
     "chai": "^6.0.0",
     "codecov": "^3.8.3",
-    "commitizen": "^5.0.0",
+    "commitizen": "^6.0.0",
     "cz-conventional-changelog": "^5.0.0",
     "eslint": "^10.0.0",
     "eslint-config-prettier": "^10.0.0",
