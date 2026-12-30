@@ -129,6 +129,34 @@ const labeler: LabelMaker = labelMaker('foo')('bar').replace(1, 'baz');
 expect(labeler('qux').toString()).to.equal('foo|baz|qux');
 ```
 
+### `toJSON`
+
+Returns the same string as `toString()`. `JSON.stringify` calls it for you.
+
+```typescript
+const labeler: LabelMaker = labelMaker('foo', ':')('bar');
+
+expect(JSON.stringify({ key: labeler })).to.equal('{"key":"foo:bar"}');
+```
+
+## Using labels as keys
+
+A label maker is a function. `Map` and `Set` keys and `===` compare label makers by identity, so two equal labels don't match there. Pass a string instead, with `` `${label}` `` or `label.toString()`:
+
+```typescript
+const label: LabelMaker = labelMaker('user', ':')('42');
+const cache = new Map([[`${label}`, 'cached']]);
+
+expect(cache.get(labelMaker('user', ':')('42').toString())).to.equal('cached');
+```
+
+Segments aren't escaped or checked, so a segment that contains a delimiter, or part of one, can make two different labels produce the same key. Check untrusted segments before you build a key from them:
+
+```typescript
+expect(labelMaker('user', ':')('a:b').toString()).to.equal('user:a:b');
+expect(labelMaker('user', ':')('a')('b').toString()).to.equal('user:a:b');
+```
+
 ## Options
 
 ### `appendDelimiter`

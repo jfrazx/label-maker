@@ -449,6 +449,40 @@ describe(`Labeler`, () => {
         ).to.equal('foo|bar|bat');
       });
     });
+
+    describe(`toJSON`, () => {
+      const label = labelMaker('a', ':')('b');
+
+      it(`should return the same string as toString`, () => {
+        expect(label.toJSON()).to.equal('a:b');
+      });
+
+      it(`should survive JSON.stringify`, () => {
+        expect(JSON.stringify({ key: label })).to.equal('{"key":"a:b"}');
+        expect(JSON.stringify([label])).to.equal('["a:b"]');
+      });
+
+      it(`should be an empty string when no labels are provided`, () => {
+        expect(JSON.stringify(labelMaker)).to.equal('""');
+      });
+
+      describe(`with a position gap`, () => {
+        const gap = labelMaker('a').at(3, 'b');
+
+        it.each([
+          ['the gap itself', gap, 'a|b'],
+          ['appending', gap('c'), 'a|b|c'],
+          ['at', gap.at(0, 'X'), 'X|a|b'],
+          ['replace', gap.replace(3, 'X'), 'a|X'],
+          ['remove before the gap', gap.remove(0), 'b'],
+          ['remove in the gap', gap.remove(1), 'a|b'],
+          ['remove after the gap', gap.remove(3), 'a'],
+        ])(`should survive JSON.stringify: %s`, (_name, labeler, expected) => {
+          expect(JSON.stringify({ key: labeler })).to.equal(JSON.stringify({ key: expected }));
+          expect(labeler.toString()).to.equal(expected);
+        });
+      });
+    });
   });
 
   describe(`options`, () => {

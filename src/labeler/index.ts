@@ -20,6 +20,7 @@ export class Labeler implements LabelMethods {
 
     labeler.toString = labelMaker.toString.bind(labelMaker);
     labeler.replace = labelMaker.replace.bind(labelMaker);
+    labeler.toJSON = labelMaker.toJSON.bind(labelMaker);
     labeler.before = labelMaker.before.bind(labelMaker);
     labeler.labels = labelMaker.labels.bind(labelMaker);
     labeler.remove = labelMaker.remove.bind(labelMaker);
@@ -44,6 +45,15 @@ export class Labeler implements LabelMethods {
         }`,
       this.prependedDelimiter,
     );
+  }
+
+  /**
+   * @description Converts the labels into a string for `JSON.stringify`
+   *
+   * @returns {string} The same string as `toString()`
+   */
+  toJSON(): string {
+    return this.toString();
   }
 
   /**
@@ -84,7 +94,8 @@ export class Labeler implements LabelMethods {
     const actualPosition = this.actualPosition(position);
     const delimiter: string = this.getDelimiter(opts.delimiter, actualPosition - 1);
 
-    const before = this._labels.slice(0, actualPosition);
+    // `slice` and `concat` keep position gaps as holes. Spreading would turn them into `undefined`.
+    const labels = this._labels.slice(0, actualPosition);
     const after = this._labels.slice(actualPosition);
 
     const appendDelimiter = this.assignFinalDelimiter(opts.appendDelimiter, actualPosition - 1);
@@ -101,7 +112,6 @@ export class Labeler implements LabelMethods {
       actualPosition - 1,
     );
 
-    const labels: Label[] = [...before];
     const newLabel: Label = {
       // includeEmptySegments: this.getIncludeEmptySegments(opts.includeEmptySegments, actualPosition - 1),
       includePrependedDelimiter,
@@ -113,9 +123,8 @@ export class Labeler implements LabelMethods {
     };
 
     labels[actualPosition] = newLabel;
-    labels.push(...after);
 
-    return Labeler.create(labels);
+    return Labeler.create(labels.concat(after));
   }
 
   /**
@@ -168,10 +177,14 @@ export class Labeler implements LabelMethods {
    */
   remove(position: number): LabelMaker {
     const actualPosition = this.actualPosition(position);
-    const before = this._labels.slice(0, actualPosition);
-    const after = this._labels.slice(actualPosition + 1);
+    const labels = this._labels.slice(0, actualPosition).concat(this._labels.slice(actualPosition + 1));
 
-    return Labeler.create([...before, ...after]);
+    // Removing the last label can leave a gap at the end, and the last entry must be a label.
+    while (labels.length > 0 && !(labels.length - 1 in labels)) {
+      labels.length--;
+    }
+
+    return Labeler.create(labels);
   }
 
   /**

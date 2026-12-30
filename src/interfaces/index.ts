@@ -86,6 +86,11 @@ export interface LabelMethods {
    * Replaces the label at the specified position.
    */
   replace(position: number, label: string, options?: LabelOptions): LabelMaker;
+
+  /**
+   * Returns the same string as `toString()`, so that `JSON.stringify` keeps the label.
+   */
+  toJSON(): string;
 }
 
 // A label maker is itself a function. Dropping `Function` would change the public type.
