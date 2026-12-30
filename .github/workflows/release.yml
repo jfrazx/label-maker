@@ -14,8 +14,9 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
-      packages: write
       contents: write
+      # Lets npm trusted publishing identify this workflow, in place of a token.
+      id-token: write
 
     steps:
       - name: Checkout
@@ -29,7 +30,7 @@ jobs:
           node-version: 'lts/*'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Build
         run: npm run build
@@ -37,5 +38,4 @@ jobs:
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npx semantic-release
