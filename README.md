@@ -189,6 +189,8 @@ expect(key('a')('b').toString()).to.equal('user:a:b');
 
 This has a limit: different segments give different labels only when the labels use the same delimiter at each position. `labelMaker('a:b', { onDelimiter: 'escape' })` uses `|`, so it still gives the same string as `labelMaker('a', ':')('b')`. Build all the keys that share a cache in the same way.
 
+If your keys have a prefix, set its text with `prependDelimiter`. With only `includePrependedDelimiter`, the prefix is the last segment's delimiter, so it can differ between keys, and two of them can then give the same string.
+
 ## Options
 
 `delimiter` applies to the segment you pass it with. Later segments use it too, until you pass another one. Every other option applies to the whole label, whichever segment you pass it with. The most recent value wins, and `clear()` resets it:

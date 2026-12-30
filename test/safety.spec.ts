@@ -235,18 +235,18 @@ describe(`onDelimiter`, () => {
       { delimiters: [':>', '>', ':'] },
       { delimiters: ['aba', 'aba', 'aba'] },
     ])(`with $delimiters`, ({ delimiters }) => {
-      const alphabet = [...new Set(['a', '\\', ...delimiters.join('')])];
+      const alphabet = [...new Set(['a', '\\', ':', ...delimiters.join('')])];
       const segmentLists = [
         ...lists(texts(alphabet, 3), 1),
         ...lists(texts(alphabet, 3), 2),
         ...lists(texts(alphabet, 2), 3),
       ];
 
-      const build = (segments: string[], mode: Mode): string | undefined => {
+      const build = (segments: string[], options: LabelerOptions): string | undefined => {
         try {
           return segments
             .reduce(
-              (maker, segment, i) => maker(segment, { delimiter: delimiters[i]!, onDelimiter: mode }),
+              (maker, segment, i) => maker(segment, { ...options, delimiter: delimiters[i]! }),
               labelMaker,
             )
             .toString();
@@ -258,12 +258,25 @@ describe(`onDelimiter`, () => {
         }
       };
 
-      it.each<Mode>(['throw', 'escape'])(`should give no two labels the same string with %s`, (mode) => {
+      // A prefix without text is left out. It uses the last segment's delimiter, so it isn't fixed.
+      const outer: LabelerOptions[] = [
+        {},
+        { includeFinalDelimiter: true },
+        { appendDelimiter: '::' },
+        { prependDelimiter: '::' },
+        { appendDelimiter: ':', prependDelimiter: ':' },
+      ];
+      const settings = outer.flatMap((options): LabelerOptions[] => [
+        { ...options, onDelimiter: 'throw' },
+        { ...options, onDelimiter: 'escape' },
+      ]);
+
+      it.each(settings)(`should give no two labels the same string with %o`, (options) => {
         const seen = new Map<string, string[]>();
         const collisions: unknown[] = [];
 
         for (const segments of segmentLists) {
-          const text = build(segments, mode);
+          const text = build(segments, options);
           if (text === undefined) {
             continue;
           }
