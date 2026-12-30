@@ -216,10 +216,7 @@ describe(`Labeler`, () => {
           })
             .before(1, 'bar')
             .toString(),
-          // This occurs because the position is 1, so it inserts at the beginning (position - 1).
-          // Since no delimiter is supplied it retrieves from the position before itself, which
-          // wraps around to the end of the array
-        ).to.equal('bar-foo|baz|bat');
+        ).to.equal('foo|bar|baz|bat');
       });
 
       it(`should insert a label before a specific position with negative index`, () => {
@@ -231,7 +228,7 @@ describe(`Labeler`, () => {
           })
             .before(-2, 'bar')
             .toString(),
-        ).to.equal('bar-foo|baz|bat');
+        ).to.equal('foo|bar|baz|bat');
 
         expect(
           labelMaker('foo')('baz')('bat', {
@@ -239,7 +236,7 @@ describe(`Labeler`, () => {
           })
             .before(-3, 'bar')
             .toString(),
-        ).to.equal('foo|baz|bar|bat');
+        ).to.equal('bar|foo|baz|bat');
       });
     });
 
@@ -262,10 +259,6 @@ describe(`Labeler`, () => {
         expect(labelMaker('foo').get(0)).to.deep.equal({
           label: 'foo',
           delimiter: '|',
-          appendDelimiter: '',
-          prependDelimiter: '',
-          includeFinalDelimiter: false,
-          includePrependedDelimiter: false,
         });
 
         expect(
@@ -275,10 +268,6 @@ describe(`Labeler`, () => {
         ).to.deep.equal({
           label: 'baz',
           delimiter: '|',
-          appendDelimiter: '',
-          prependDelimiter: '',
-          includeFinalDelimiter: false,
-          includePrependedDelimiter: false,
         });
       });
 
@@ -286,10 +275,6 @@ describe(`Labeler`, () => {
         expect(labelMaker('foo').get(-1)).to.deep.equal({
           label: 'foo',
           delimiter: '|',
-          appendDelimiter: '',
-          prependDelimiter: '',
-          includeFinalDelimiter: false,
-          includePrependedDelimiter: false,
         });
 
         expect(
@@ -299,10 +284,6 @@ describe(`Labeler`, () => {
         ).to.deep.equal({
           label: 'bat',
           delimiter: '-',
-          appendDelimiter: '',
-          prependDelimiter: '',
-          includeFinalDelimiter: false,
-          includePrependedDelimiter: false,
         });
       });
 
@@ -314,10 +295,6 @@ describe(`Labeler`, () => {
         expect(labelMaker('foo').get(-100)).to.deep.equal({
           label: 'foo',
           delimiter: '|',
-          appendDelimiter: '',
-          prependDelimiter: '',
-          includeFinalDelimiter: false,
-          includePrependedDelimiter: false,
         });
       });
 
@@ -325,10 +302,6 @@ describe(`Labeler`, () => {
         expect(labelMaker('foo').at(100, 'bar').get(100)).to.deep.equal({
           label: 'bar',
           delimiter: '|',
-          appendDelimiter: '',
-          prependDelimiter: '',
-          includeFinalDelimiter: false,
-          includePrependedDelimiter: false,
         });
       });
     });
@@ -343,10 +316,6 @@ describe(`Labeler`, () => {
           {
             label: 'foo',
             delimiter: '|',
-            appendDelimiter: '',
-            prependDelimiter: '',
-            includeFinalDelimiter: false,
-            includePrependedDelimiter: false,
           },
         ]);
       });
@@ -356,18 +325,10 @@ describe(`Labeler`, () => {
           {
             label: 'foo',
             delimiter: '|',
-            appendDelimiter: '',
-            prependDelimiter: '',
-            includeFinalDelimiter: false,
-            includePrependedDelimiter: false,
           },
           {
             label: 'bar',
             delimiter: '|',
-            appendDelimiter: '',
-            prependDelimiter: '',
-            includeFinalDelimiter: false,
-            includePrependedDelimiter: false,
           },
         ]);
       });
@@ -381,18 +342,10 @@ describe(`Labeler`, () => {
           {
             label: 'foo',
             delimiter: '-',
-            appendDelimiter: '',
-            prependDelimiter: '',
-            includeFinalDelimiter: false,
-            includePrependedDelimiter: false,
           },
           {
             label: 'bar',
             delimiter: '-',
-            appendDelimiter: '',
-            prependDelimiter: '',
-            includeFinalDelimiter: false,
-            includePrependedDelimiter: false,
           },
         ]);
       });

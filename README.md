@@ -34,7 +34,7 @@ const labeler: LabelMaker = labelMaker('foo', ':')('bar', '>')('baz', {
   delimiter: '\t',
 });
 
-expect(`${labeler('qux', '|')}`).to.equal('foo:bar>baz   qux|');
+expect(`${labeler('qux', '|')}`).to.equal('foo:bar>baz\tqux|');
 ```
 
 Passing a label: (string) as first parameter is required. You may optionally provide an alternate delimiter: (string) as a second parameter, or an object with the properties described [below](#options).
@@ -63,17 +63,17 @@ expect(labeler('qux').toString()).to.equal('foo|baz|bar|qux');
 
 ### `before`
 
-Add a segment to the label before the specified position. Returns a new label maker.
+Add a segment to the label directly in front of the specified position. Returns a new label maker.
 
 ```typescript
 const labeler: LabelMaker = labelMaker('foo')('bar').before(1, 'baz');
 
-expect(labeler('qux').toString()).to.equal('baz|foo|bar|qux');
+expect(labeler('qux').toString()).to.equal('foo|baz|bar|qux');
 ```
 
 ### `clear`
 
-Clear the label. Returns a new label maker.
+Clear the label and its [options](#options). Returns a new label maker.
 
 ```typescript
 const labeler: LabelMaker = labelMaker('foo')('bar').clear();
@@ -83,7 +83,7 @@ expect(labeler('qux').toString()).to.equal('qux');
 
 ### `get`
 
-Get the `Label` object at the specified position.
+Get a copy of the `Label` object at the specified position, or `undefined` if there is none.
 
 ```typescript
 const labeler: LabelMaker = labelMaker('foo')('bar');
@@ -91,16 +91,12 @@ const labeler: LabelMaker = labelMaker('foo')('bar');
 expect(labeler('baz').get(1)).to.deep.equal({
   label: 'bar',
   delimiter: '|',
-  appendDelimiter: '',
-  prependDelimiter: '',
-  includeFinalDelimiter: false,
-  includePrependedDelimiter: false,
 });
 ```
 
 ### `labels`
 
-Retrieves all the label objects.
+Retrieves copies of all the label objects.
 
 ```typescript
 const labeler: LabelMaker = labelMaker('foo')('bar');
@@ -121,7 +117,7 @@ expect(labeler('qux').toString()).to.equal('foo|qux');
 
 ### `replace`
 
-Replace a segment in the label at the specified position. Returns a new label maker.
+Replace a segment in the label at the specified position. The segment keeps its delimiter unless you pass a new one. Returns a new label maker.
 
 ```typescript
 const labeler: LabelMaker = labelMaker('foo')('bar').replace(1, 'baz');
@@ -138,6 +134,31 @@ const labeler: LabelMaker = labelMaker('foo', ':')('bar');
 
 expect(JSON.stringify({ key: labeler })).to.equal('{"key":"foo:bar"}');
 ```
+
+## Positions
+
+Positions start at 0. Negative positions count from the end, so -1 is the last segment. A negative position that goes past the start means 0:
+
+```typescript
+const labeler: LabelMaker = labelMaker('foo')('bar');
+
+expect(labeler.at(-1, 'baz').toString()).to.equal('foo|baz|bar');
+expect(labeler.remove(-9).toString()).to.equal('bar');
+```
+
+A position past the end is kept, which leaves a gap. Gaps don't appear in the string or in `labels()`, and `get` returns `undefined` for them. This lets you fill positions in any order:
+
+```typescript
+const labeler: LabelMaker = labelMaker.at(2, 'baz').at(0, 'foo');
+
+expect(labeler.toString()).to.equal('foo|baz');
+expect(labeler.get(1)).to.equal(undefined);
+expect(labeler.at(1, 'bar').toString()).to.equal('foo|bar|baz');
+```
+
+Adding a segment at a position that is taken moves that segment and everything after it up by one, gaps included. Removing a position moves everything after it down by one, even if the position is a gap.
+
+A position that isn't a safe integer, such as `NaN`, `0.5` or `Infinity`, throws a `RangeError`. So does adding a segment that would push another one past `Number.MAX_SAFE_INTEGER`.
 
 ## Using labels as keys
 
@@ -158,6 +179,15 @@ expect(labelMaker('user', ':')('a')('b').toString()).to.equal('user:a:b');
 ```
 
 ## Options
+
+`delimiter` applies to the segment you pass it with. Later segments use it too, until you pass another one. Every other option applies to the whole label, whichever segment you pass it with. The most recent value wins, and `clear()` resets it:
+
+```typescript
+const labeler: LabelMaker = labelMaker('foo')('bar', { appendDelimiter: '!' });
+
+expect(labeler.remove(1).toString()).to.equal('foo!');
+expect(labeler.clear()('qux').toString()).to.equal('qux');
+```
 
 ### `appendDelimiter`
 
@@ -180,7 +210,7 @@ const labeler: LabelMaker = labelMaker('foo', ':')('bar', '>')('baz', {
   delimiter: '\t',
 });
 
-expect(labeler('qux').toString()).to.equal('foo:bar>baz   qux');
+expect(labeler('qux').toString()).to.equal('foo:bar>baz\tqux');
 ```
 
 ### `includeFinalDelimiter`
