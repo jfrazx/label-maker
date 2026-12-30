@@ -6,6 +6,9 @@
   "main": "dist/main.js",
   "module": "dist/module.mjs",
   "types": "dist/types.d.ts",
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "precoverage:test": "rimraf coverage",
     "coverage:test": "vitest run --coverage",
