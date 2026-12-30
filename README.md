@@ -78,7 +78,7 @@ Clear the label. Returns a new label maker.
 ```typescript
 const labeler: LabelMaker = labelMaker('foo')('bar').clear();
 
-expect(labeler('qux').toString()).to.equal('');
+expect(labeler('qux').toString()).to.equal('qux');
 ```
 
 ### `get`
@@ -93,7 +93,6 @@ expect(labeler('baz').get(1)).to.deep.equal({
   delimiter: '|',
   appendDelimiter: '',
   prependDelimiter: '',
-  includeEmptySegments: false,
   includeFinalDelimiter: false,
   includePrependedDelimiter: false,
 });
