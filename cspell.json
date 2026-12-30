@@ -1,16 +1,7 @@
 {
   "version": "0.2",
   "language": "en",
-  "words": [
-    "lcov",
-    "sloc",
-    "klass",
-    "esnext",
-    "codecov",
-    "proxied",
-    "prettierrc",
-    "deregisters"
-  ],
+  "words": ["lcov", "sloc", "klass", "esnext", "codecov", "proxied", "prettierrc", "deregisters"],
   "ignoreRegExpList": [
     "/\"(pre|post)[a-zA-Z]+\":/",
     "from '(@|\\./)?[/a-zA-Z0-9]+'",
