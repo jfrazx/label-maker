@@ -88,6 +88,8 @@ export interface LabelMethods {
   replace(position: number, label: string, options?: LabelOptions): LabelMaker;
 }
 
+// A label maker is itself a function. Dropping `Function` would change the public type.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
 export interface LabelMaker extends Function, LabelMethods {
   (label: string, options?: LabelOptions): LabelMaker;
 }
