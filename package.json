@@ -9,6 +9,17 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=22"
+  },
+  "targets": {
+    "main": {
+      "context": "browser"
+    },
+    "module": {
+      "context": "browser"
+    }
+  },
   "scripts": {
     "precoverage:test": "rimraf coverage",
     "coverage:test": "vitest run --coverage",

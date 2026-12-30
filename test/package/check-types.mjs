@@ -16,9 +16,26 @@ const run = (command, args, cwd) => execFileSync(command, args, { cwd, stdio: 'i
 const npm = (args, cwd) => run(process.execPath, [process.env.npm_execpath, ...args], cwd);
 const write = (name, content) => writeFileSync(join(consumer, name), content);
 
-const importer = `import { labelMaker, type LabelMaker } from '@status/label-maker';
+// The misspelled mode must be an error, so that types which resolve to `any` fail too.
+const importer = `import {
+  labelMaker,
+  type Label,
+  type LabelerOptions,
+  type LabelMaker,
+  type LabelOptions,
+  type Segment,
+} from '@status/label-maker';
 
-export const maker: LabelMaker = labelMaker;
+const segment: Segment = 42;
+const options: LabelerOptions = { delimiter: ':', onDelimiter: 'escape', onEmpty: 'throw' };
+const delimiter: LabelOptions = ':';
+
+export const maker: LabelMaker = labelMaker('user', options)(segment, delimiter);
+export const json: string = maker.toJSON();
+export const label: Label | undefined = maker.get(0);
+
+// @ts-expect-error
+labelMaker('user', { onDelimiter: 'esacpe' });
 `;
 
 try {

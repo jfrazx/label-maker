@@ -1,25 +1,57 @@
-import type { LabelerOptions, LabelOptions, LabelMaker, Label, LabelMethods } from '../interfaces';
+import type {
+  Entry,
+  Label,
+  LabelerOptions,
+  LabelMaker,
+  LabelMethods,
+  LabelOptions,
+  Segment,
+  Settings,
+} from '../interfaces';
+import { assertValid, delimitersInUse, escapeSegment, toSegmentText } from './safety';
 
 const defaultDelimiter: string = '|';
-const defaultIncludeFinalDelimiter: boolean = false;
+const defaultSettings: Settings = {
+  appendDelimiter: '',
+  includeFinalDelimiter: false,
+  includePrependedDelimiter: false,
+  onDelimiter: 'allow',
+  onEmpty: 'allow',
+  prependDelimiter: '',
+};
 
 export class Labeler implements LabelMethods {
-  constructor(private readonly _labels: Label[]) {}
+  /**
+   * @param entries The labels, sorted by position. Gaps are not stored.
+   * @param settings The settings of the whole label
+   * @throws {TypeError} When a setting has an unknown mode
+   * @throws {RangeError} When the last label is past the largest safe position, or the settings
+   * refuse a segment
+   */
+  constructor(
+    private readonly entries: readonly Entry[],
+    private readonly settings: Settings,
+  ) {
+    assertPosition(entries.at(-1)?.position ?? 0);
+    assertValid(entries, settings);
+  }
 
   /**
-   * @description Creates a new label maker with the specified labels
+   * @description Creates a new label maker with the specified entries
    *
    * @static
-   * @param {Label[]} labels
+   * @param {Entry[]} entries
+   * @param {Settings} settings
    * @returns {LabelMaker}
    * @memberof Labeler
    */
-  static create(labels: Label[]): LabelMaker {
-    const labelMaker = new Labeler(labels);
+  static create(entries: readonly Entry[], settings: Settings = defaultSettings): LabelMaker {
+    const labelMaker = new Labeler(entries, settings);
     const labeler = <LabelMaker>labelMaker.labeler.bind(labelMaker);
 
     labeler.toString = labelMaker.toString.bind(labelMaker);
     labeler.replace = labelMaker.replace.bind(labelMaker);
+    labeler.toJSON = labelMaker.toJSON.bind(labelMaker);
     labeler.before = labelMaker.before.bind(labelMaker);
     labeler.labels = labelMaker.labels.bind(labelMaker);
     labeler.remove = labelMaker.remove.bind(labelMaker);
@@ -32,18 +64,37 @@ export class Labeler implements LabelMethods {
   }
 
   /**
-   * @description Converts the labels into a string representation
+   * @description Converts the labels into a string representation. Gaps are skipped.
    *
    * @returns {string} The string representation of the labels
    */
   toString(): string {
-    return this._labels.reduce(
-      (memo: string, { label, delimiter }: Label, position: number) =>
-        `${memo}${label}${
-          this.appendDelimiter(position) ? this.applyDelimiter(delimiter, position) : ''
-        }`,
-      this.prependedDelimiter,
+    const last = this.entries.at(-1);
+
+    if (!last) {
+      return '';
+    }
+
+    const { appendDelimiter, includeFinalDelimiter, includePrependedDelimiter, prependDelimiter } =
+      this.settings;
+    const render = this.segmentRenderer();
+    const prefix = includePrependedDelimiter ? prependDelimiter || last.label.delimiter : '';
+    const suffix = includeFinalDelimiter ? appendDelimiter || last.label.delimiter : '';
+
+    return this.entries.reduce(
+      (memo: string, entry: Entry) =>
+        `${memo}${render(entry.label.label)}${entry === last ? suffix : entry.label.delimiter}`,
+      prefix,
     );
+  }
+
+  /**
+   * @description Converts the labels into a string for `JSON.stringify`
+   *
+   * @returns {string} The same string as `toString()`
+   */
+  toJSON(): string {
+    return this.toString();
   }
 
   /**
@@ -53,263 +104,222 @@ export class Labeler implements LabelMethods {
    * @param options
    * @returns {LabelMaker} A new label maker with the new label
    */
-  labeler(label: string, options: LabelOptions = {}): LabelMaker {
-    return this.at(this._labels.length, label, options);
+  labeler(label: Segment, options: LabelOptions = {}): LabelMaker {
+    return this.at(this.length, label, options);
   }
 
   /**
-   * @description Creates a new label after the specified position
+   * @description Creates a new label after the specified position. Without labels, a negative
+   * position has nothing to count from, so the new label goes to position 0.
    *
    * @param position
    * @param label
    * @param options
    * @returns {LabelMaker} A new label maker with the new label
    */
-  after(position: number, label: string, options: LabelOptions = {}): LabelMaker {
-    const actualPosition = this.actualPosition(position);
-    return this.at(actualPosition + 1, label, options);
+  after(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
+    const previous = this.resolve(position);
+    const isFirst = position < 0 && this.length === 0;
+
+    return this.at(isFirst ? 0 : previous + 1, label, options);
   }
 
   /**
-   * @description Creates a new label at the specified position
+   * @description Creates a new label at the specified position. If the position is taken, the label
+   * there and everything after it, gaps included, move up by one. A gap is filled without moving
+   * anything.
    *
    * @param position
    * @param label
    * @param options
    * @returns {LabelMaker} A new label maker with the new label
    */
-  at(position: number, label: string, options: LabelOptions = {}): LabelMaker {
-    const opts: LabelerOptions = typeof options === 'string' ? { delimiter: options } : options;
+  at(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
+    const actualPosition = this.resolve(position);
+    const opts = toOptions(options);
 
-    const actualPosition = this.actualPosition(position);
-    const delimiter: string = this.getDelimiter(opts.delimiter, actualPosition - 1);
+    const before = this.entries.filter((entry) => entry.position < actualPosition);
+    const after = this.entries.slice(before.length);
+    const isTaken = after[0]?.position === actualPosition;
 
-    const before = this._labels.slice(0, actualPosition);
-    const after = this._labels.slice(actualPosition);
+    const neighbour = before.at(-1) ?? after[0];
+    const delimiter = String(opts.delimiter ?? neighbour?.label.delimiter ?? defaultDelimiter);
 
-    const appendDelimiter = this.assignFinalDelimiter(opts.appendDelimiter, actualPosition - 1);
-    const includeFinalDelimiter = this.includeLastDelimiterAt(
-      opts.includeFinalDelimiter,
-      opts.appendDelimiter,
-      actualPosition - 1,
+    return Labeler.create(
+      [
+        ...before,
+        { position: actualPosition, label: { label: toSegmentText(label, actualPosition), delimiter } },
+        ...(isTaken ? shift(after, 1) : after),
+      ],
+      this.mergeSettings(opts),
     );
-
-    const prependDelimiter = this.assignPrependedDelimiter(opts.prependDelimiter, actualPosition - 1);
-    const includePrependedDelimiter = this.getIncludePrependDelimiter(
-      opts.includePrependedDelimiter,
-      opts.prependDelimiter,
-      actualPosition - 1,
-    );
-
-    const labels: Label[] = [...before];
-    const newLabel: Label = {
-      // includeEmptySegments: this.getIncludeEmptySegments(opts.includeEmptySegments, actualPosition - 1),
-      includePrependedDelimiter,
-      includeFinalDelimiter,
-      prependDelimiter,
-      appendDelimiter,
-      delimiter,
-      label,
-    };
-
-    labels[actualPosition] = newLabel;
-    labels.push(...after);
-
-    return Labeler.create(labels);
   }
 
   /**
-   * @description Creates a new label before the specified position
+   * @description Creates a new label directly in front of the specified position
    *
    * @param position
    * @param label
    * @param options
    * @returns {LabelMaker} A new label maker with the new label
    */
-  before(position: number, label: string, options: LabelOptions = {}): LabelMaker {
-    const actualPosition = this.actualPosition(position);
-    return this.at(actualPosition - 1, label, options);
+  before(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
+    return this.at(position, label, options);
   }
 
   /**
-   * @description Clears all labels from the label maker
+   * @description Clears all labels and settings from the label maker
    *
-   * @returns {LabelMaker} A new label maker with no labels
+   * @returns {LabelMaker} A new label maker with no labels and the default settings
    */
   clear(): LabelMaker {
     return Labeler.create([]);
   }
 
   /**
-   * @description Retrieves the label at the specified position
+   * @description Retrieves a copy of the label at the specified position
    *
    * @param position
-   * @returns {Label | undefined} The label at the specified position
+   * @returns {Label | undefined} The label, or `undefined` for a gap or a position past the end
    */
   get(position: number): Label | undefined {
-    const actualPosition = this.actualPosition(position);
-    return this._labels[actualPosition];
+    const entry = this.find(this.resolve(position));
+    return entry && { ...entry.label };
   }
 
   /**
-   * @description Retrieves all labels in the label maker
+   * @description Retrieves copies of all labels in the label maker, without gaps
    *
    * @returns {Label[]} All labels in the label maker
    */
   labels(): Label[] {
-    return this._labels.map((label: Label) => ({ ...label }));
+    return this.entries.map(({ label }) => ({ ...label }));
   }
 
   /**
-   * @description Removes the label at the specified position
+   * @description Removes the specified position. Everything after it moves down by one, even when
+   * the position is a gap.
    *
    * @param position
-   * @returns {LabelMaker} A new label maker with the label removed
+   * @returns {LabelMaker} A new label maker with the position removed
    */
   remove(position: number): LabelMaker {
-    const actualPosition = this.actualPosition(position);
-    const before = this._labels.slice(0, actualPosition);
-    const after = this._labels.slice(actualPosition + 1);
+    const actualPosition = this.resolve(position);
+    const before = this.entries.filter((entry) => entry.position < actualPosition);
+    const after = this.entries.filter((entry) => entry.position > actualPosition);
 
-    return Labeler.create([...before, ...after]);
+    return Labeler.create([...before, ...shift(after, -1)], this.settings);
   }
 
   /**
-   * @description Replaces the label at the specified position
+   * @description Replaces the label at the specified position. The delimiter is kept unless a new
+   * one is passed. On a gap or past the end, this is the same as `at`.
    *
    * @param position
    * @param label
    * @param options
    * @returns {LabelMaker} A new label maker with the label replaced
    */
-  replace(position: number, label: string, options: LabelOptions = {}): LabelMaker {
-    const actualPosition = this.actualPosition(position);
-    return this.remove(actualPosition).at(actualPosition, label, options);
-  }
+  replace(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
+    const actualPosition = this.resolve(position);
+    const replaced = this.find(actualPosition);
 
-  /**
-   * @description Evaluates the insertion position of the label in the list.
-   *
-   * Does not correct for the value being greater than the length of the list. This should allow for
-   * position based label generation
-   */
-  private actualPosition(position: number): number {
-    if (this._labels.length === 0) {
-      return 0;
+    if (!replaced) {
+      return this.at(actualPosition, label, options);
     }
 
-    if (position >= 0) {
-      return position;
-    }
+    const opts = toOptions(options);
+    const delimiter = String(opts.delimiter ?? replaced.label.delimiter);
+    const replacement: Entry = {
+      position: actualPosition,
+      label: { label: toSegmentText(label, actualPosition), delimiter },
+    };
 
-    return this.actualPosition(position + this._labels.length);
-  }
-
-  /**
-   * @description Retrieves the delimiter to use for the label at the specified position.
-   *
-   * @param delimiter
-   * @param position
-   * @returns {string} The delimiter to use for the label
-   */
-  private getDelimiter(delimiter: string | undefined, position: number): string {
-    return delimiter ?? this.get(position)?.delimiter ?? defaultDelimiter;
-  }
-
-  /**
-   * @description Retrieves the final delimiter to use for the label at the specified position.
-   *
-   * @param delimiter
-   * @param position
-   * @returns {string} The final delimiter to use for the label
-   */
-  private assignFinalDelimiter(delimiter: string | undefined, position: number): string {
-    return delimiter ?? this.get(position)?.appendDelimiter ?? '';
-  }
-
-  /**
-   * @description Retrieves the delimiter to use for the label at the specified position.
-   *
-   * @param delimiter
-   * @param position
-   * @returns {string} The delimiter to use for the label
-   */
-  private assignPrependedDelimiter(delimiter: string | undefined, position: number): string {
-    return delimiter ?? this.get(position)?.prependDelimiter ?? '';
-  }
-
-  /**
-   * @description Determines whether to include the final delimiter for the label at the specified position.
-   *
-   * @param include
-   * @param appendDelimiter
-   * @param position
-   * @returns {boolean}
-   */
-  private includeLastDelimiterAt(
-    include: boolean | undefined,
-    appendDelimiter: string | undefined,
-    position: number,
-  ): boolean {
-    return (
-      include ??
-      ((typeof appendDelimiter === 'string' && appendDelimiter !== '') ||
-        this.get(position)?.includeFinalDelimiter) ??
-      defaultIncludeFinalDelimiter
-    );
-  }
-
-  private getIncludePrependDelimiter(
-    prepend: boolean | undefined,
-    prependDelimiter: string | undefined,
-    position: number,
-  ): boolean {
-    return (
-      prepend ??
-      ((typeof prependDelimiter === 'string' && prependDelimiter !== '') ||
-        this.shouldPrependDelimiter(position))
+    return Labeler.create(
+      this.entries.map((entry) => (entry === replaced ? replacement : entry)),
+      this.mergeSettings(opts),
     );
   }
 
   /**
-   * @todo Not yet implemented
+   * @description The number of positions in use, gaps included
    */
-  // private getIncludeEmptySegments(include: boolean | undefined, position: number): boolean {
-  //   return include ?? this.get(position)?.includeEmptySegments ?? false;
-  // }
+  private get length(): number {
+    const last = this.entries.at(-1);
+    return last ? last.position + 1 : 0;
+  }
 
   /**
-   * @description The delimiter to prepend before the first label.
-   *
-   * @readonly
-   * @private
-   * @type {string}
-   * @memberof Labeler
+   * @description How a segment's text appears in the string. It is stored as it was passed, and
+   * only escaped here.
    */
-  private get prependedDelimiter(): string {
-    const label = this.get(this._labels.length - 1);
-    return label?.includePrependedDelimiter ? label.prependDelimiter || label.delimiter : '';
+  private segmentRenderer(): (text: string) => string {
+    if (this.settings.onDelimiter !== 'escape') {
+      return (text) => text;
+    }
+
+    const delimiters = delimitersInUse(this.entries, this.settings);
+    return (text) => escapeSegment(text, delimiters);
   }
 
-  private shouldPrependDelimiter(position: number): boolean {
-    return this.get(position)?.includePrependedDelimiter ?? false;
+  /**
+   * @description Turns a position passed by the caller into an actual position.
+   *
+   * Negative positions count from the end, and stop at 0. Positions past the end are kept, so that
+   * labels can be generated from computed positions.
+   *
+   * @throws {RangeError} When the position is not a safe integer
+   */
+  private resolve(position: number): number {
+    assertPosition(position);
+    return position < 0 ? Math.max(position + this.length, 0) : position;
   }
 
-  private get lastIncludeFinalDelimiter(): boolean | undefined {
-    return this.get(this._labels.length - 1)!.includeFinalDelimiter;
+  private find(position: number): Entry | undefined {
+    return this.entries.find((entry) => entry.position === position);
   }
 
-  private applyDelimiter(delimiter: string, position: number): string {
-    return position === this._labels.length - 1
-      ? this.getFinalDelimiter(delimiter, position)
-      : delimiter;
-  }
+  /**
+   * @description Applies the options that were passed over the current settings. A mode is inherited
+   * only when it is `undefined`, so that `null` is refused as an unknown mode.
+   */
+  private mergeSettings(options: LabelerOptions): Settings {
+    const { settings } = this;
 
-  private getFinalDelimiter(delimiter: string, position: number): string {
-    return this.get(position)!.appendDelimiter || delimiter;
+    return {
+      appendDelimiter: toOuterText(options.appendDelimiter ?? settings.appendDelimiter),
+      includeFinalDelimiter:
+        options.includeFinalDelimiter ??
+        (options.appendDelimiter ? true : settings.includeFinalDelimiter),
+      includePrependedDelimiter:
+        options.includePrependedDelimiter ??
+        (options.prependDelimiter ? true : settings.includePrependedDelimiter),
+      onDelimiter: options.onDelimiter === undefined ? settings.onDelimiter : options.onDelimiter,
+      onEmpty: options.onEmpty === undefined ? settings.onEmpty : options.onEmpty,
+      prependDelimiter: toOuterText(options.prependDelimiter ?? settings.prependDelimiter),
+    };
   }
+}
 
-  private appendDelimiter(position: number): boolean | undefined {
-    return position < this._labels.length - 1 || this.lastIncludeFinalDelimiter;
+function assertPosition(position: number): void {
+  if (!Number.isSafeInteger(position)) {
+    throw new RangeError(`A label position must be a safe integer, but got ${String(position)}`);
   }
+}
+
+function toOptions(options: LabelOptions): LabelerOptions {
+  return typeof options === 'string' ? { delimiter: options } : options;
+}
+
+/**
+ * Untyped callers can pass anything as a delimiter. Converting it when it is stored means that a
+ * value without a text form is refused then, and not by `toString()`. `false` means no prefix or
+ * suffix, as in `isLast && '!'`.
+ */
+function toOuterText(delimiter: string): string {
+  return String(delimiter || '');
+}
+
+function shift(entries: readonly Entry[], by: number): Entry[] {
+  return entries.map(({ position, label }) => ({ position: position + by, label }));
 }
