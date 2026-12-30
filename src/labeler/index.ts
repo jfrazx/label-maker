@@ -8,13 +8,14 @@ import type {
   Segment,
   Settings,
 } from '../interfaces';
-import { assertValid, toSegmentText } from './safety';
+import { assertValid, delimitersInUse, escapeSegment, toSegmentText } from './safety';
 
 const defaultDelimiter: string = '|';
 const defaultSettings: Settings = {
   appendDelimiter: '',
   includeFinalDelimiter: false,
   includePrependedDelimiter: false,
+  onDelimiter: 'allow',
   onEmpty: 'allow',
   prependDelimiter: '',
 };
@@ -76,12 +77,13 @@ export class Labeler implements LabelMethods {
 
     const { appendDelimiter, includeFinalDelimiter, includePrependedDelimiter, prependDelimiter } =
       this.settings;
+    const render = this.segmentRenderer();
     const prefix = includePrependedDelimiter ? prependDelimiter || last.label.delimiter : '';
     const suffix = includeFinalDelimiter ? appendDelimiter || last.label.delimiter : '';
 
     return this.entries.reduce(
       (memo: string, entry: Entry) =>
-        `${memo}${entry.label.label}${entry === last ? suffix : entry.label.delimiter}`,
+        `${memo}${render(entry.label.label)}${entry === last ? suffix : entry.label.delimiter}`,
       prefix,
     );
   }
@@ -244,6 +246,19 @@ export class Labeler implements LabelMethods {
   }
 
   /**
+   * @description How a segment's text appears in the string. It is stored as it was passed, and
+   * only escaped here.
+   */
+  private segmentRenderer(): (text: string) => string {
+    if (this.settings.onDelimiter !== 'escape') {
+      return (text) => text;
+    }
+
+    const delimiters = delimitersInUse(this.entries, this.settings);
+    return (text) => escapeSegment(text, delimiters);
+  }
+
+  /**
    * @description Turns a position passed by the caller into an actual position.
    *
    * Negative positions count from the end, and stop at 0. Positions past the end are kept, so that
@@ -275,6 +290,7 @@ export class Labeler implements LabelMethods {
       includePrependedDelimiter:
         options.includePrependedDelimiter ??
         (options.prependDelimiter ? true : settings.includePrependedDelimiter),
+      onDelimiter: options.onDelimiter === undefined ? settings.onDelimiter : options.onDelimiter,
       onEmpty: options.onEmpty === undefined ? settings.onEmpty : options.onEmpty,
       prependDelimiter: options.prependDelimiter ?? settings.prependDelimiter,
     };

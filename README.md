@@ -171,12 +171,23 @@ const cache = new Map([[`${label}`, 'cached']]);
 expect(cache.get(labelMaker('user', ':')('42').toString())).to.equal('cached');
 ```
 
-Segments aren't escaped or checked, so a segment that contains a delimiter, or part of one, can make two different labels produce the same key. Check untrusted segments before you build a key from them:
+By default, a segment can contain a delimiter, so two different lists of segments can produce the same key:
 
 ```typescript
 expect(labelMaker('user', ':')('a:b').toString()).to.equal('user:a:b');
 expect(labelMaker('user', ':')('a')('b').toString()).to.equal('user:a:b');
 ```
+
+Set [`onDelimiter`](#ondelimiter) to `'escape'` or `'throw'` to prevent that, above all when a segment comes from user input or another system:
+
+```typescript
+const key: LabelMaker = labelMaker('user', { delimiter: ':', onDelimiter: 'escape' });
+
+expect(key('a:b').toString()).to.equal('user:a\\:b');
+expect(key('a')('b').toString()).to.equal('user:a:b');
+```
+
+This has a limit: different segments give different labels only when the labels use the same delimiter at each position. `labelMaker('a:b', { onDelimiter: 'escape' })` uses `|`, so it still gives the same string as `labelMaker('a', ':')('b')`. Build all the keys that share a cache in the same way.
 
 ## Options
 
@@ -224,6 +235,29 @@ const labeler: LabelMaker = labelMaker('foo', ':')('bar', '>')('baz', {
 
 expect(labeler('qux').toString()).to.equal('foo:bar>baz>qux>');
 ```
+
+### `onDelimiter`
+
+What to do with a segment that contains a delimiter. Default is `'allow'`.
+
+- `'allow'` keeps the segment as it is.
+- `'throw'` refuses it. The call that would make the label unsafe throws a `RangeError`, which gives the segment's position but not its text.
+- `'escape'` puts a `\` before the delimiter in the string, and before every `\` in a segment. `get` and `labels` still return the original text.
+
+```typescript
+const escaped: LabelMaker = labelMaker('foo', { delimiter: ':', onDelimiter: 'escape' });
+
+expect(escaped('bar:baz').toString()).to.equal('foo:bar\\:baz');
+expect(escaped('bar:baz').get(1)?.label).to.equal('bar:baz');
+
+const strict: LabelMaker = labelMaker('foo', { delimiter: ':', onDelimiter: 'throw' });
+
+expect(() => strict('bar:baz')).to.throw(RangeError);
+```
+
+Every segment is checked against every delimiter in the label, including `appendDelimiter` and `prependDelimiter`, even when they don't appear in the string. A segment that ends with the start of a longer delimiter counts too, such as `a:` with the delimiter `::`.
+
+Some delimiters can't be made safe, and throw a `RangeError`: an empty one with `'throw'` or `'escape'`, and one that contains `\` with `'escape'`.
 
 ### `onEmpty`
 

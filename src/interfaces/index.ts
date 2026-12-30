@@ -35,6 +35,13 @@ export interface LabelerOptions {
   includePrependedDelimiter?: boolean;
 
   /**
+   * @description What to do with segments that contain a delimiter used in the label: keep them,
+   * throw a `RangeError`, or escape the delimiter with `\`.
+   * @default 'allow'
+   */
+  onDelimiter?: 'allow' | 'throw' | 'escape';
+
+  /**
    * @description What to do with empty segments: keep them, or throw a `RangeError`.
    * @default 'allow'
    */
