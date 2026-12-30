@@ -1,5 +1,6 @@
 import { labelMaker } from '../src';
 import { expect } from 'chai';
+import { describe, it } from 'vitest';
 
 describe(`Labeler`, () => {
   describe(`General`, () => {
