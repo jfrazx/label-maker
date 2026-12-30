@@ -146,6 +146,8 @@ expect(labeler.at(-1, 'baz').toString()).to.equal('foo|baz|bar');
 expect(labeler.remove(-9).toString()).to.equal('bar');
 ```
 
+`after(-1, …)` always adds a segment at the end. On an empty label maker, that is position 0.
+
 A position past the end is kept, which leaves a gap. Gaps don't appear in the string or in `labels()`, and `get` returns `undefined` for them. This lets you fill positions in any order:
 
 ```typescript

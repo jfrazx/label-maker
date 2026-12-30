@@ -78,6 +78,22 @@ describe(`Positions`, () => {
       expect(labelMaker.at(3, 'L3').get(3)?.label).to.equal('L3');
     });
 
+    it.each([-1, -9])(`should leave no gap for after(%i) without labels`, (position) => {
+      expect(labelMaker.after(position, 'X').get(0)?.label).to.equal('X');
+      expect(labelMaker('a').remove(0).after(position, 'X').get(0)?.label).to.equal('X');
+    });
+
+    it(`should append with after(-1), starting without labels`, () => {
+      const label = ['x', 'y', 'z'].reduce<LabelMaker>((maker, s) => maker.after(-1, s), labelMaker);
+
+      expect(`${label}`).to.equal('x|y|z');
+      expect(`${label.remove(0)}`).to.equal('y|z');
+    });
+
+    it(`should keep a position passed to after without labels`, () => {
+      expect(labelMaker.after(0, 'X').get(1)?.label).to.equal('X');
+    });
+
     it(`should inherit the delimiter of the nearest label`, () => {
       expect(gap.at(4, 'Y', ':').at(3, 'Z').get(3)?.delimiter).to.equal('|');
       expect(labelMaker.at(3, 'L3', ':').at(0, 'L0').get(0)?.delimiter).to.equal(':');

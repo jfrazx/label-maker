@@ -109,7 +109,8 @@ export class Labeler implements LabelMethods {
   }
 
   /**
-   * @description Creates a new label after the specified position
+   * @description Creates a new label after the specified position. Without labels, a negative
+   * position has nothing to count from, so the new label goes to position 0.
    *
    * @param position
    * @param label
@@ -117,7 +118,10 @@ export class Labeler implements LabelMethods {
    * @returns {LabelMaker} A new label maker with the new label
    */
   after(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
-    return this.at(this.resolve(position) + 1, label, options);
+    const previous = this.resolve(position);
+    const isFirst = position < 0 && this.length === 0;
+
+    return this.at(isFirst ? 0 : previous + 1, label, options);
   }
 
   /**
