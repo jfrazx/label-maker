@@ -4,13 +4,13 @@ Thumbs.db
 *.ts
 *.log
 tsconfig.json
+vitest.config.mts
 tslint.json
 .eslintrc
 .editorconfig
 .travis.yml
 .prettierrc
 .releaserc
-.nycrc.json
 cspell.json
 *.lcov
 yarn.lock
@@ -27,9 +27,7 @@ spec/
 test/
 docs/
 scripts/
-.nyc_output/
 .vscode/
 .github/
 coverage/
-.husky/
 .parcel-cache/

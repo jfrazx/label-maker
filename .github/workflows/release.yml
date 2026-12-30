@@ -2,13 +2,15 @@ name: Release
 
 on:
   workflow_run:
-    workflows: ['Snyk Security Check', 'Tests']
+    workflows: ['Tests']
     branches: [master]
     types:
       - completed
 
 jobs:
   build:
+    # Only release from a push to master whose tests passed.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
 
     permissions:
