@@ -4,6 +4,7 @@ Thumbs.db
 *.ts
 *.log
 tsconfig.json
+vitest.config.mts
 tslint.json
 .eslintrc
 .editorconfig
