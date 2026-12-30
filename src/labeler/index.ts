@@ -1,23 +1,21 @@
-import type { LabelerOptions, LabelOptions, LabelMaker, Label, LabelMethods } from '../interfaces';
-
-/**
- * A label at a position. Positions between entries are gaps.
- */
-interface Entry {
-  readonly position: number;
-  readonly label: Readonly<Label>;
-}
-
-/**
- * The options that apply to the whole label. `delimiter` belongs to each segment instead.
- */
-type Settings = Required<Omit<LabelerOptions, 'delimiter'>>;
+import type {
+  Entry,
+  Label,
+  LabelerOptions,
+  LabelMaker,
+  LabelMethods,
+  LabelOptions,
+  Segment,
+  Settings,
+} from '../interfaces';
+import { assertValid, toSegmentText } from './safety';
 
 const defaultDelimiter: string = '|';
 const defaultSettings: Settings = {
   appendDelimiter: '',
   includeFinalDelimiter: false,
   includePrependedDelimiter: false,
+  onEmpty: 'allow',
   prependDelimiter: '',
 };
 
@@ -25,13 +23,16 @@ export class Labeler implements LabelMethods {
   /**
    * @param entries The labels, sorted by position. Gaps are not stored.
    * @param settings The settings of the whole label
-   * @throws {RangeError} When the last label is past the largest safe position
+   * @throws {TypeError} When a setting has an unknown mode
+   * @throws {RangeError} When the last label is past the largest safe position, or the settings
+   * refuse a segment
    */
   constructor(
     private readonly entries: readonly Entry[],
     private readonly settings: Settings,
   ) {
     assertPosition(entries.at(-1)?.position ?? 0);
+    assertValid(entries, settings);
   }
 
   /**
@@ -101,7 +102,7 @@ export class Labeler implements LabelMethods {
    * @param options
    * @returns {LabelMaker} A new label maker with the new label
    */
-  labeler(label: string, options: LabelOptions = {}): LabelMaker {
+  labeler(label: Segment, options: LabelOptions = {}): LabelMaker {
     return this.at(this.length, label, options);
   }
 
@@ -113,7 +114,7 @@ export class Labeler implements LabelMethods {
    * @param options
    * @returns {LabelMaker} A new label maker with the new label
    */
-  after(position: number, label: string, options: LabelOptions = {}): LabelMaker {
+  after(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
     return this.at(this.resolve(position) + 1, label, options);
   }
 
@@ -127,7 +128,7 @@ export class Labeler implements LabelMethods {
    * @param options
    * @returns {LabelMaker} A new label maker with the new label
    */
-  at(position: number, label: string, options: LabelOptions = {}): LabelMaker {
+  at(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
     const actualPosition = this.resolve(position);
     const opts = toOptions(options);
 
@@ -141,7 +142,7 @@ export class Labeler implements LabelMethods {
     return Labeler.create(
       [
         ...before,
-        { position: actualPosition, label: { label, delimiter } },
+        { position: actualPosition, label: { label: toSegmentText(label, actualPosition), delimiter } },
         ...(isTaken ? shift(after, 1) : after),
       ],
       this.mergeSettings(opts),
@@ -156,7 +157,7 @@ export class Labeler implements LabelMethods {
    * @param options
    * @returns {LabelMaker} A new label maker with the new label
    */
-  before(position: number, label: string, options: LabelOptions = {}): LabelMaker {
+  before(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
     return this.at(position, label, options);
   }
 
@@ -213,7 +214,7 @@ export class Labeler implements LabelMethods {
    * @param options
    * @returns {LabelMaker} A new label maker with the label replaced
    */
-  replace(position: number, label: string, options: LabelOptions = {}): LabelMaker {
+  replace(position: number, label: Segment, options: LabelOptions = {}): LabelMaker {
     const actualPosition = this.resolve(position);
     const replaced = this.find(actualPosition);
 
@@ -223,7 +224,10 @@ export class Labeler implements LabelMethods {
 
     const opts = toOptions(options);
     const delimiter = opts.delimiter ?? replaced.label.delimiter;
-    const replacement: Entry = { position: actualPosition, label: { label, delimiter } };
+    const replacement: Entry = {
+      position: actualPosition,
+      label: { label: toSegmentText(label, actualPosition), delimiter },
+    };
 
     return Labeler.create(
       this.entries.map((entry) => (entry === replaced ? replacement : entry)),
@@ -257,7 +261,8 @@ export class Labeler implements LabelMethods {
   }
 
   /**
-   * @description Applies the options that were passed over the current settings
+   * @description Applies the options that were passed over the current settings. A mode is inherited
+   * only when it is `undefined`, so that `null` is refused as an unknown mode.
    */
   private mergeSettings(options: LabelerOptions): Settings {
     const { settings } = this;
@@ -270,6 +275,7 @@ export class Labeler implements LabelMethods {
       includePrependedDelimiter:
         options.includePrependedDelimiter ??
         (options.prependDelimiter ? true : settings.includePrependedDelimiter),
+      onEmpty: options.onEmpty === undefined ? settings.onEmpty : options.onEmpty,
       prependDelimiter: options.prependDelimiter ?? settings.prependDelimiter,
     };
   }

@@ -1,6 +1,11 @@
 export type LabelOptions = string | LabelerOptions;
 
 /**
+ * The text of a label segment. Numbers are stored as strings. `NaN` is refused, like a missing value.
+ */
+export type Segment = string | number;
+
+/**
  * `delimiter` applies to the segment it is passed with. Every other option applies to the whole
  * label: the most recent value wins, and `clear()` resets it.
  */
@@ -24,17 +29,16 @@ export interface LabelerOptions {
   includeFinalDelimiter?: boolean;
 
   /**
-   * @description Boolean indicating whether empty segments should be included.
-   * @todo Implement this option.
-   * @default false
-   */
-  // includeEmptySegments?: boolean;
-
-  /**
    * @description Boolean value indicating whether to include the delimiter before the first label.
    * @default false
    */
   includePrependedDelimiter?: boolean;
+
+  /**
+   * @description What to do with empty segments: keep them, or throw a `RangeError`.
+   * @default 'allow'
+   */
+  onEmpty?: 'allow' | 'throw';
 
   /**
    * @description String to prepend before the first label.
@@ -56,6 +60,19 @@ export interface Label {
 }
 
 /**
+ * A label at a position. Positions between entries are gaps.
+ */
+export interface Entry {
+  readonly position: number;
+  readonly label: Readonly<Label>;
+}
+
+/**
+ * The options that apply to the whole label. `delimiter` belongs to each segment instead.
+ */
+export type Settings = Required<Omit<LabelerOptions, 'delimiter'>>;
+
+/**
  * Positions start at 0. Negative positions count from the end, and stop at 0. A position that isn't
  * a safe integer throws a `RangeError`.
  */
@@ -63,17 +80,17 @@ export interface LabelMethods {
   /**
    * Inserts a label after the specified position.
    */
-  after(position: number, label: string, options?: LabelOptions): LabelMaker;
+  after(position: number, label: Segment, options?: LabelOptions): LabelMaker;
 
   /**
    * Inserts a label at the specified position. Later labels move up only if the position is taken.
    */
-  at(position: number, label: string, options?: LabelOptions): LabelMaker;
+  at(position: number, label: Segment, options?: LabelOptions): LabelMaker;
 
   /**
    * Inserts a label directly in front of the specified position.
    */
-  before(position: number, label: string, options?: LabelOptions): LabelMaker;
+  before(position: number, label: Segment, options?: LabelOptions): LabelMaker;
 
   /**
    * Clears all labels and settings.
@@ -98,7 +115,7 @@ export interface LabelMethods {
   /**
    * Replaces the label at the specified position. Keeps its delimiter unless a new one is passed.
    */
-  replace(position: number, label: string, options?: LabelOptions): LabelMaker;
+  replace(position: number, label: Segment, options?: LabelOptions): LabelMaker;
 
   /**
    * Returns the same string as `toString()`, so that `JSON.stringify` keeps the label.
@@ -109,5 +126,5 @@ export interface LabelMethods {
 // A label maker is itself a function. Dropping `Function` would change the public type.
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
 export interface LabelMaker extends Function, LabelMethods {
-  (label: string, options?: LabelOptions): LabelMaker;
+  (label: Segment, options?: LabelOptions): LabelMaker;
 }

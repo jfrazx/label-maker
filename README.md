@@ -37,7 +37,7 @@ const labeler: LabelMaker = labelMaker('foo', ':')('bar', '>')('baz', {
 expect(`${labeler('qux', '|')}`).to.equal('foo:bar>baz\tqux|');
 ```
 
-Passing a label: (string) as first parameter is required. You may optionally provide an alternate delimiter: (string) as a second parameter, or an object with the properties described [below](#options).
+Passing a label: (string or number) as first parameter is required. `null`, `undefined` and `NaN` throw a `TypeError`, so that a missing value can't become part of a label. You may optionally provide an alternate delimiter: (string) as a second parameter, or an object with the properties described [below](#options).
 
 ## Methods
 
@@ -223,6 +223,18 @@ const labeler: LabelMaker = labelMaker('foo', ':')('bar', '>')('baz', {
 });
 
 expect(labeler('qux').toString()).to.equal('foo:bar>baz>qux>');
+```
+
+### `onEmpty`
+
+What to do with empty segments. Default is `'allow'`, which keeps them. With `'throw'`, the call that would give the label an empty segment throws a `RangeError`. That includes empty segments that were already there when you pass the option.
+
+```typescript
+expect(labelMaker('foo')('')('bar').toString()).to.equal('foo||bar');
+
+const labeler: LabelMaker = labelMaker('foo', { onEmpty: 'throw' });
+
+expect(() => labeler('')).to.throw(RangeError);
 ```
 
 ### `prependDelimiter`
