@@ -70,6 +70,10 @@ describe(`Positions`, () => {
       expect(filled.get(5)?.label).to.equal('X');
     });
 
+    it(`should keep the position of a replaced label after a gap`, () => {
+      expect(gap.replace(5, 'Y').get(5)?.label).to.equal('Y');
+    });
+
     it(`should keep the position of the first label`, () => {
       expect(labelMaker.at(3, 'L3').get(3)?.label).to.equal('L3');
     });
@@ -154,6 +158,28 @@ describe(`Whole-label settings`, () => {
   it(`should apply wherever they were set`, () => {
     expect(`${labelMaker('a')('b').at(0, 'X', { appendDelimiter: '!' })}`).to.equal('X|a|b!');
     expect(`${labelMaker('a')('b').replace(0, 'X', { prependDelimiter: '#' })}`).to.equal('#X|b');
+  });
+
+  it(`should use the last delimiter for a prefix or suffix without text`, () => {
+    const options: LabelerOptions = { includePrependedDelimiter: true, includeFinalDelimiter: true };
+
+    expect(`${labelMaker('a', ':')('b', { ...options, delimiter: '>' })}`).to.equal('>a:b>');
+  });
+
+  it.each(['delimiter', 'appendDelimiter', 'prependDelimiter'])(
+    `should store %s as a string when it is not one`,
+    (name) => {
+      const options = (value: unknown) => ({ [name]: value }) as unknown as LabelerOptions;
+
+      expect(`${labelMaker('a', options(Symbol('x')))('b')}`).to.include('Symbol(x)');
+      expect(`${labelMaker('a', { ...options(5), onDelimiter: 'escape' })('b5')}`).to.include('b\\5');
+    },
+  );
+
+  it(`should treat a false prefix or suffix as none`, () => {
+    const options = { appendDelimiter: false, prependDelimiter: false } as unknown as LabelerOptions;
+
+    expect(`${labelMaker('a', options)('false', { onDelimiter: 'throw' })}`).to.equal('a|false');
   });
 
   it(`should be reset by clear`, () => {

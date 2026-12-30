@@ -139,7 +139,7 @@ export class Labeler implements LabelMethods {
     const isTaken = after[0]?.position === actualPosition;
 
     const neighbour = before.at(-1) ?? after[0];
-    const delimiter = opts.delimiter ?? neighbour?.label.delimiter ?? defaultDelimiter;
+    const delimiter = String(opts.delimiter ?? neighbour?.label.delimiter ?? defaultDelimiter);
 
     return Labeler.create(
       [
@@ -225,7 +225,7 @@ export class Labeler implements LabelMethods {
     }
 
     const opts = toOptions(options);
-    const delimiter = opts.delimiter ?? replaced.label.delimiter;
+    const delimiter = String(opts.delimiter ?? replaced.label.delimiter);
     const replacement: Entry = {
       position: actualPosition,
       label: { label: toSegmentText(label, actualPosition), delimiter },
@@ -283,7 +283,7 @@ export class Labeler implements LabelMethods {
     const { settings } = this;
 
     return {
-      appendDelimiter: options.appendDelimiter ?? settings.appendDelimiter,
+      appendDelimiter: toOuterText(options.appendDelimiter ?? settings.appendDelimiter),
       includeFinalDelimiter:
         options.includeFinalDelimiter ??
         (options.appendDelimiter ? true : settings.includeFinalDelimiter),
@@ -292,7 +292,7 @@ export class Labeler implements LabelMethods {
         (options.prependDelimiter ? true : settings.includePrependedDelimiter),
       onDelimiter: options.onDelimiter === undefined ? settings.onDelimiter : options.onDelimiter,
       onEmpty: options.onEmpty === undefined ? settings.onEmpty : options.onEmpty,
-      prependDelimiter: options.prependDelimiter ?? settings.prependDelimiter,
+      prependDelimiter: toOuterText(options.prependDelimiter ?? settings.prependDelimiter),
     };
   }
 }
@@ -305,6 +305,15 @@ function assertPosition(position: number): void {
 
 function toOptions(options: LabelOptions): LabelerOptions {
   return typeof options === 'string' ? { delimiter: options } : options;
+}
+
+/**
+ * Untyped callers can pass anything as a delimiter. Converting it when it is stored means that a
+ * value without a text form is refused then, and not by `toString()`. `false` means no prefix or
+ * suffix, as in `isLast && '!'`.
+ */
+function toOuterText(delimiter: string): string {
+  return String(delimiter || '');
 }
 
 function shift(entries: readonly Entry[], by: number): Entry[] {
