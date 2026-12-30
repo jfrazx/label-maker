@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
@@ -10,6 +10,11 @@
       "matchDepTypes": ["devDependencies"],
       "matchCurrentVersion": "!/^0/",
       "automerge": true
+    },
+    {
+      "description": "Review action updates by hand, because the release job can publish. Keep this rule last so it overrides the ones above.",
+      "matchManagers": ["github-actions"],
+      "automerge": false
     }
   ],
   "platformAutomerge": true
